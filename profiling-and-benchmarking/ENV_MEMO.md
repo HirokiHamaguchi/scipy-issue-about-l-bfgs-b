@@ -1,100 +1,140 @@
-# Reproduction on Linux or WSL
+# Memo
 
-Run the commands below from this repository's `profiling-and-benchmarking/`
-directory. The recipe uses the active interpreter and relative repository
-paths. It does not require a particular username or installation directory.
+I referenced the following links:
 
-## Environment preparation by the user
+https://scipy.github.io/devdocs/dev/contributor/contributor_toc.html
 
-For a new machine, create the environment yourself:
+https://scipy.github.io/devdocs/building/index.html#building-from-source
 
-```bash
-conda env create --file environment.yml
-conda activate scipy-lbfgsb
-```
+https://scipy.github.io/devdocs/dev/contributor/debugging_linalg_issues.html
 
-To update the existing local development environment instead:
+https://scipy.github.io/devdocs/building/blas_lapack.html
 
-```bash
-conda env update --name scipy-dev --file environment.yml
-conda activate scipy-dev
-```
+## Existing checkout after the repository rename
 
-The existing local environment was checked: Cython is 3.1.3 and Pythran is
-0.18.0, below the pinned SciPy requirements of 3.2.0 and 0.18.1. Its Python,
-NumPy, compiler, Meson, Ninja, spin, and remaining checked dependencies are
-already available. No environment update has been performed by the agent.
-
-The environment definition pins Python, NumPy, and OpenBLAS versions, and
-lists source-build requirements. It is a dependency recipe rather than an
-exact lock for every platform-specific Conda package. Each completed build
-records the resolved Python packages; runtime records identify the actual
-BLAS implementation and version. See the [SciPy contributor build guide][build].
-
-## Source preparation by the user
-
-The two directories below must be ordinary SciPy checkouts at the commit in
-`manifest.json`, with initialized submodules. These Git write commands are
-for the user to run; the experiment scripts never execute them.
+If the experimental machine still has the repository under its old local
+directory name, rename that checkout and update its remote before following
+the commands below:
 
 ```bash
-mkdir -p build
-git clone https://github.com/scipy/scipy.git build/scipy-baseline
-git -C build/scipy-baseline checkout --detach \
-  23c62b952e710e15cedffa4221aaafc49deca0e9
-git -C build/scipy-baseline submodule update --init --recursive
+cd ~/Hobby/
 
-git clone --no-hardlinks build/scipy-baseline build/scipy-proposal
-git -C build/scipy-proposal checkout --detach \
-  23c62b952e710e15cedffa4221aaafc49deca0e9
-git -C build/scipy-proposal submodule update --init --recursive
+mv scipy-issue-blas-in-l-bfgs-b scipy-issue-about-l-bfgs-b
+
+cd scipy-issue-about-l-bfgs-b/
+
+git remote set-url origin https://github.com/HirokiHamaguchi/scipy-issue-about-l-bfgs-b.git
+git submodule deinit -- tools/FlameGraph
+git pull --ff-only
+git submodule sync --recursive
+git submodule update --init --recursive
 ```
 
-The build script checks the commit, submodule status, and tracked changes.
-It accepts a clean baseline and either an unpatched proposal checkout or one
-already carrying exactly the recorded proposal. Unexpected edits are refused.
-GNU patch applies the proposal as a source-file edit; no Git index is changed.
+## Conda environments
 
-## Execute
+We assume that `scipy` is cloned in `~/Hobby/scipy/`, this repository is
+cloned in `~/Hobby/scipy-issue-about-l-bfgs-b/`, and the files for these
+experiments are in its `profiling-and-benchmarking/` directory.
 
 ```bash
-python -B -m unittest discover -s tests -v
-python -B build_proposal.py
-python -B validate_proposal.py
-python -B benchmark_proposal.py
+conda env list
+# only base
+
+cd ~/Hobby/scipy/
+
+conda env create -f environment.yml -n scipy-dev-openblas
+
+conda activate scipy-dev-openblas
+
+conda list | grep -E '^(libblas|libcblas|liblapack|libopenblas|openblas|mkl|mkl-devel|blas-devel)[[:space:]]'
+# check only openblas is installed
+
+# https://scipy.github.io/devdocs/building/index.html#building-from-source
+spin build --build-dir=build-openblas -j2
+
+spin python --build-dir=build-openblas --no-build -- ../scipy-issue-about-l-bfgs-b/profiling-and-benchmarking/check_blas_backends.py openblas
+
+conda create --clone scipy-dev-openblas  -n scipy-dev-mkl
+
+conda activate scipy-dev-mkl
+
+# https://scipy.github.io/devdocs/dev/contributor/debugging_linalg_issues.html
+conda install -c conda-forge --override-channels --solver=libmamba "libblas=*=*mkl" "blas-devel=*=*mkl"
+
+conda list | grep -E '^(libblas|libcblas|liblapack|libopenblas|openblas|mkl|mkl-devel|blas-devel)[[:space:]]'
+# check only mkl is installed
+
+# https://github.com/scipy/scipy/blob/main/pixi.toml?utm_source=chatgpt.com
+spin build --clean --build-dir=build-mkl --setup-args=-Dblas=mkl-dynamic-lp64-seq --setup-args=-Duse-g77-abi=true -j2
+
+spin python --build-dir=build-mkl --no-build -- ../scipy-issue-about-l-bfgs-b/profiling-and-benchmarking/check_blas_backends.py mkl
 ```
 
-Run validation to completion before starting timing. Each entry script has
-a `main()` and can use the same interpreter from an editor. Experiment
-parameters are ordinary entries in the tracked manifest; there is no custom
-command-line interface or required experiment-specific environment variable.
+## Isolated patched environment (ver1)
 
-`build_proposal.py` invokes upstream spin separately in the two checkouts.
-Each uses its normal `build/` and `build-install/` directories. The recipe
-uses OpenBLAS, two build jobs, and `--wrap-mode=nodownload`. Compiler selection
-and activation flags come from the active development environment.
+`unconstrained_two_loop.patch` is the performance candidate. Use a separate
+Conda environment, source clone, and build directory:
 
-The generated recursion test bridge, compiler logs, and worker logs are in
-the top-level `build/` directory. Pytest caches and compiler scratch files
-are also configured below that directory. The worker's Python import path is
-set to the requested build's installation and its provenance is verified.
+```bash
+cd ~/Hobby/
 
-## Records and a clean reproduction
+git clone --no-hardlinks scipy scipy-patched-ver1
 
-Complete-build records are written to `results/full-scipy/`:
+conda create --clone scipy-dev-openblas -n scipy-dev-patched-ver1
+conda activate scipy-dev-patched-ver1
 
-- `build.json`: source state, packages, compiler/build options, binary hashes;
-- `validation.json`: independent references, paired outcomes, upstream tests;
-- `benchmark.json`: raw solve timings, numerical outcomes, and runtime data;
-- `summary.json` and `summary.csv`: summaries derived from those timings.
+cd ~/Hobby/scipy-patched-ver1/
 
-Starting with no generated files, run the environment/source preparation and
-the four execution commands above. No existing native library or historical
-result is required as input. Existing generated build directories may be
-reused for incremental builds; unexpected source edits still stop the run.
+git remote set-url origin https://github.com/scipy/scipy.git
+git submodule update --init
 
-Historical measurements under `results/c-core-20261126/` are immutable
-observations of their recorded environment. Paths inside those records are
-historical metadata, never executable configuration for the current recipe.
+git apply --check ../scipy-issue-about-l-bfgs-b/profiling-and-benchmarking/unconstrained_two_loop.patch
+git apply ../scipy-issue-about-l-bfgs-b/profiling-and-benchmarking/unconstrained_two_loop.patch
 
-[build]: https://scipy.github.io/devdocs/dev/building/contributor.html
+spin build --build-dir=build-patched-ver1 -j2
+
+spin python --build-dir=build-patched-ver1 --no-build -- ../scipy-issue-about-l-bfgs-b/profiling-and-benchmarking/check_blas_backends.py openblas
+```
+
+After setup, run the baseline and patched benchmark from Conda `base`:
+
+```bash
+cd ~/Hobby/scipy-issue-about-l-bfgs-b/profiling-and-benchmarking/
+
+conda activate base
+
+bash run_patched_benchmarks.sh
+```
+
+## Isolated reset-trace environment
+
+```bash
+cd ~/Hobby/
+
+git clone --no-hardlinks scipy scipy-reset-trace
+
+conda create --clone scipy-dev-openblas -n scipy-dev-reset-trace
+conda activate scipy-dev-reset-trace
+
+cd ~/Hobby/scipy-reset-trace/
+
+git remote set-url origin https://github.com/scipy/scipy.git
+git submodule update --init
+
+git apply --check ../scipy-issue-about-l-bfgs-b/profiling-and-benchmarking/trace_lbfgsb_resets.patch
+git apply ../scipy-issue-about-l-bfgs-b/profiling-and-benchmarking/trace_lbfgsb_resets.patch
+
+spin build --build-dir=build-reset-trace -j2
+
+spin python --build-dir=build-reset-trace --no-build -- ../scipy-issue-about-l-bfgs-b/profiling-and-benchmarking/check_blas_backends.py openblas
+```
+
+After setup, run the reset trace from Conda `base`:
+
+```bash
+cd ~/Hobby/scipy-issue-about-l-bfgs-b/profiling-and-benchmarking/
+
+conda activate base
+
+bash run_reset_trace.sh
+```

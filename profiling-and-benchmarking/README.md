@@ -1,125 +1,176 @@
-# Unconstrained two-loop proposal
+# ENH: Profiling and benchmarking SciPy L-BFGS-B
 
-The [patch](unconstrained_two_loop.patch) replaces the unconstrained
-`formk`/`cmprlb`/`subsm` calculation with the standard L-BFGS two-loop
-recursion. Its scope is the existing branch with no bounds and `col > 0`.
-It adds 37 lines and removes 2 lines.
+## About
 
-## Mathematical and implementation scope
+This issue follows up on the L-BFGS-B performance problem discussed in [#26038](https://github.com/scipy/scipy/issues/26038).
+It has been pointed out that the performance of L-BFGS-B can be improved and may be affected by the BLAS backend used.
+To clarify and improve the L-BFGS-B performance, in this issue, I would like to share profiles of L-BFGS-B with OpenBLAS and MKL, and test results of a possible improvement to the unconstrained optimization problems.
 
-For the stored correction pairs, the recursion applies the inverse BFGS
-approximation $H$ with initial scaling $H_0 = I/\theta$. It computes the trial
-point $z = x - Hg$. The common code constructs the displacement and runs the
-existing line search.
+## Experiment overview and setup
 
-The first loop visits corrections from newest to oldest, and the second
-visits them from oldest to newest. `WS` and `WY` use circular storage indexed
-by `(head + i) % m`; the diagonal of `SY` uses logical history order. The
-saved coefficients use the existing `WA` scratch space of `8*m` doubles.
-No allocation is introduced, including when `m > n`.
+First, I describe the experiment overview and setup.
 
-The first iteration and iterations with empty history retain the current
-generalized Cauchy-point path. Finite bounds retain the current subspace
-calculation, even when every variable is free. History updates, `formt`,
-memory-reset conditions, convergence tests, and the line search are retained.
-The branch sets `iword = 0` to preserve the unconstrained diagnostic.
+This follows a suggestion from @ilayn in the original issue:
 
-The two-loop recursion and compact solve are algebraically equivalent for
-the same history. Their floating-point operations differ, so unconstrained
-iterates, line-search decisions, and evaluation counts can differ.
+> The OpenBLAS issue is still in the back of our minds. But to eliminate this issue, I would suggest that you do the benchmarks with Conda environment linked to MKL library to get the true situation.
 
-## Reproducible inputs and builds
+([source](https://github.com/scipy/scipy/issues/26038#issuecomment-5438749423))
 
-[`manifest.json`](manifest.json) pins the upstream SciPy commit, baseline and
-proposal source hashes, patch hash, build options, and timing protocol.
-[`environment.yml`](environment.yml) defines the Linux/WSL dependencies.
-The [reproduction instructions](ENV_MEMO.md) describe user-managed setup and
-the commands to run the experiment.
+I built SciPy in two separate Conda environments, linked against OpenBLAS and MKL respectively.
+I ran the same benchmarks with each backend's default thread count and with BLAS limited to one thread, then profiled the common C solver code separately.
 
-| File | Responsibility |
+I followed the SciPy documentation for:
+
+- [Contributor guide](https://scipy.github.io/devdocs/dev/contributor/contributor_toc.html)
+- [Building from source](https://scipy.github.io/devdocs/building/index.html#building-from-source)
+- [Debugging linear algebra issues](https://scipy.github.io/devdocs/dev/contributor/debugging_linalg_issues.html)
+
+I created both Conda environments from `environment.yml`, selected MKL with `conda install "libblas=*=*mkl"` and OpenBLAS with `conda install "libblas=*=*openblas"`, and used a separate SciPy build directory for each.
+Full commands are in [ENV_MEMO.md](https://github.com/HirokiHamaguchi/scipy-issue-about-l-bfgs-b/blob/master/profiling-and-benchmarking/ENV_MEMO.md).
+
+Measurements were taken on:
+
+| Component | Value |
+| :---: | :---: |
+| Platform | WSL2, Linux 6.6.114.1-microsoft-standard-WSL2, x86-64 |
+| Host CPU | Intel Core i7-8565U, 4 cores / 8 logical processors |
+| Python | 3.14.7, conda-forge build |
+| NumPy | 2.5.3 |
+| SciPy | 2.0.0 development build |
+| OpenBLAS | 0.3.34, pthreads, Haswell, default 8 threads |
+| MKL | 2026.1, Intel threading layer, default 4 BLAS threads |
+
+Threading crossovers depend on the CPU, BLAS build, scheduler, and runtime.
+Their location and magnitude may differ on other machines.
+
+## Experiment 1: Benchmark
+
+Firstly, I ran a benchmark to compare the elapsed time of L-BFGS-B with OpenBLAS and MKL.
+
+### 1-1: Setup
+
+The benchmark contains two unconstrained quadratic problems from the original issue [#26038](https://github.com/scipy/scipy/issues/26038):
+
+- a zero-chain quadratic, run for 300 L-BFGS-B iterations.
+- a diagonal quadratic, run for 100 L-BFGS-B iterations.
+
+Each was run with the backend's default thread count and with all BLAS thread pools limited to one thread.
+[`benchmark_lbfgsb.py`](https://github.com/HirokiHamaguchi/scipy-issue-about-l-bfgs-b/blob/master/profiling-and-benchmarking/benchmark_lbfgsb.py) uses L-BFGS-B without bounds to expose bound-oriented work that remains on the
+unconstrained path.
+The objectives use NumPy elementwise operations and reductions, not BLAS dot products, so BLAS work in the objective does not dominate the comparison.
+
+### 1-2: Results
+
+Raw results are available for [OpenBLAS](https://github.com/HirokiHamaguchi/scipy-issue-about-l-bfgs-b/blob/master/profiling-and-benchmarking/results/openblas.json) and [MKL](https://github.com/HirokiHamaguchi/scipy-issue-about-l-bfgs-b/blob/master/profiling-and-benchmarking/results/mkl.json).
+
+The following figures show the median elapsed time for each problem and backend, with shading spanning the minimum and maximum. The x-axis is the number of variables `n`, and the y-axis is the elapsed time in seconds.
+
+![Zero-chain quadratic benchmark](https://raw.githubusercontent.com/HirokiHamaguchi/scipy-issue-about-l-bfgs-b/master/profiling-and-benchmarking/figures/zero_chain.png)
+
+![Diagonal quadratic benchmark](https://raw.githubusercontent.com/HirokiHamaguchi/scipy-issue-about-l-bfgs-b/master/profiling-and-benchmarking/figures/diagonal_quadratic.png)
+
+With OpenBLAS's default thread count, both problems become markedly more expensive around `n=10,000–11,000`. No comparable crossover was observed with the MKL configuration tested here.
+The crossover disappears when OpenBLAS is limited to one thread, indicating that it is associated with OpenBLAS multithreading in this setup.
+
+At one thread, the backends are nearly indistinguishable at large dimensions.
+For `n=1,000,000`, the OpenBLAS and MKL medians are 32.44 s and 32.68 s for the zero-chain problem, and 10.46 s and 10.44 s for the diagonal problem.
+
+One thread is fastest for these workloads on this machine, but I would like to emphasize that the crossover can be hardware-dependent, and a global limit may hurt other workloads.
+
+## Experiment 2: CPU profiling
+
+Secondly, I used Linux `perf` to sample user-space CPU stacks for
+[`profile_lbfgsb.py`](https://github.com/HirokiHamaguchi/scipy-issue-about-l-bfgs-b/blob/master/profiling-and-benchmarking/profile_lbfgsb.py).
+
+### 2-1: Setup
+
+The workload is an unconstrained zero-chain problem with 300,000 variables, `maxcor=10`, 300 iterations, and three repetitions.
+BLAS is limited to one thread to exclude the backend-specific threading effect and isolate the common C solver code.
+
+### 2-2: Results
+
+The benchmark medians are 8.44 s per solve with OpenBLAS and 8.36 s with MKL, excluding startup and `perf` post-processing.
+
+| OpenBLAS | MKL |
 | --- | --- |
-| `experiment.py` | Common problems, build paths, worker lifecycle, audits |
-| `build_proposal.py` | Prerequisites, source checks, standard SciPy builds |
-| `validate_proposal.py` | Dense BFGS, solver comparisons, upstream tests |
-| `benchmark_proposal.py` | Balanced timings and statistical summaries |
-| `experiment_worker.py` | Internal requests in one complete SciPy build |
-| `tests/test_experiment.py` | Independent checks of the objective functions |
+| ![OpenBLAS flame graph](https://raw.githubusercontent.com/HirokiHamaguchi/scipy-issue-about-l-bfgs-b/master/profiling-and-benchmarking/figures/perf-openblas.png) | ![MKL flame graph](https://raw.githubusercontent.com/HirokiHamaguchi/scipy-issue-about-l-bfgs-b/master/profiling-and-benchmarking/figures/perf-mkl.png) |
 
-Prepare two SciPy checkouts at the pinned commit under `build/`. The build
-script verifies source state, applies the patch to the proposal checkout with
-GNU patch, and uses upstream `python -m spin build` for each complete SciPy.
-It preserves unexpected manual edits by refusing to overwrite them.
-Subproject downloads are disabled. The scripts perform no installation,
-environment creation, cloning, or Git writes.
+The profiles are similar.
+With BLAS limited to one thread, most samples within `setulb` fall in the inlined `subsm` and `formk` routines.
+This identifies a common source of per-iteration cost in both tested backends, separately from the OpenBLAS threading crossover.
 
-Workers use the active Python interpreter and the corresponding complete
-build's installed package. They verify package location, reported SciPy
-commit, and extension hash. Separate workers isolate the two builds without
-replacing a module inside an unrelated SciPy installation.
+### 2-3: Implementation Details
 
-Generated checkouts, build products, compiler logs, and test caches are under
-`build/`, which is excluded from Git. Source pins, recipes, tests, and stable
-results are tracked. No experiment uses the agent's scratch directories.
+Let us investigate the implementation of L-BFGS-B to understand why `formk` and `subsm` dominate the profile.
+The implementation of L-BFGS-B is in [`scipy/optimize/src/lbfgsb.c`](https://github.com/scipy/scipy/blob/41eeb590207dc4d8517abd90fc824a3a240832b5/scipy/optimize/src/lbfgsb.c).
 
-## Validation protocol
+Here, a correction pair consists of the step `s = x_new - x_old` and gradient difference `y = g_new - g_old`.
+`S` and `Y` store the most recent `s` and `y` vectors, `maxcor` is the memory limit, and `col` is the number currently stored.
+Free variables can move within the current subspace, whereas active variables are fixed at a bound.
+The generalized Cauchy point is found along the projected-gradient path and determines this free/active split.
+The compact matrix is a small matrix, sized in terms of `maxcor`, that represents the limited-memory Hessian information.
 
-`validate_proposal.py` performs:
+The key point is that, once at least one correction pair has been stored, the unconstrained path skips the generalized Cauchy-point computation but continues to use the subspace-minimization machinery.
 
-- 148 dense inverse-BFGS reference comparisons covering circular heads,
-  partial histories, and `m > n`;
-- signed-zero, subnormal, and large finite input checks;
-- input-preservation and output/workspace guard checks;
-- 72 paired solver cases, including 48 bounded cases requiring identical
-  results and diagnostics;
-- 108 solves checked against known analytic optima;
-- first-iteration, explicitly infinite-bound, and fixed-coordinate probes;
-- the pinned SciPy's unmodified Hessian and `setulb` test modules through
-  pytest for each complete build.
+`mainlb` conditionally calls `formk` at [lines 852–853](https://github.com/scipy/scipy/blob/41eeb590207dc4d8517abd90fc824a3a240832b5/scipy/optimize/src/lbfgsb.c#L852-L853).
+The implementation begins at [lines 1882](https://github.com/scipy/scipy/blob/41eeb590207dc4d8517abd90fc824a3a240832b5/scipy/optimize/src/lbfgsb.c#L1882).
+`formk` builds and factorizes the compact matrix used for subspace minimization.
+It updates inner products involving the stored `S` and `Y` corrections and the free/active variable sets, then performs Cholesky and triangular factorizations.
 
-Paired solver checks use `gtol=1e-10` and at most 100 iterations. Analytic
-optimum checks use `gtol=1e-8` and at most 4000 iterations. Every objective
-evaluation in these checks is checked against the bounds. See the
-[SciPy option definitions][options].
+When `col > 0`, `mainlb` calls `subsm` at [lines 875–876](https://github.com/scipy/scipy/blob/41eeb590207dc4d8517abd90fc824a3a240832b5/scipy/optimize/src/lbfgsb.c#L875-L876).
+The implementation begins at [line 2808](https://github.com/scipy/scipy/blob/41eeb590207dc4d8517abd90fc824a3a240832b5/scipy/optimize/src/lbfgsb.c#L2808).
+`subsm` approximately solves the box-constrained subspace problem.
+It applies the compact limited-memory representation, solves the small triangular systems, constructs a Newton-like direction over the free variables, and safeguards the direction against the bounds.
 
-The dependency-light unit tests independently check objective gradients by
-finite differences, analytic minima, and coverage of all four bound types.
-They require NumPy and run before compiling SciPy.
+For an unconstrained problem with `col > 0`, `mainlb` calls `cmprlb` and `subsm`, and calls `formk` when the compact factorization must be updated.
+This is why bound-constrained subspace routines dominate the unconstrained profile.
 
-## Timing protocol
+## Experiment 3: Prototype two-loop recursion
 
-The manifest specifies dimensions 1000, 10,000, and 100,000; `maxcor=10`;
-and 12 rounds over five problem families. These are zero-chain and diagonal
-quadratics, wide finite bounds, later bound activation, and a persistent mix
-of active/free variables.
+Finally, I tested a small prototype that replaces the unconstrained `formk`/`cmprlb`/`subsm` path with the standard L-BFGS two-loop recursion.
 
-The two SciPy workers are started before timing. The parent sends requests
-sequentially, with balanced label positions and predecessors and shuffled
-problem order. The `baseline_control` label uses the same running baseline
-worker and loaded binary. Only the solve is timed inside the worker; process
-startup, request transport, problem construction, and audits are excluded.
+### 3-1: Setup
 
-Both workers use one BLAS thread and the first available logical CPU. Set
-`runtime.cpu` in the manifest to select a different available CPU explicitly.
-The actual affinity and thread pools are recorded. Zero-chain uses 300
-iterations; other problems use 100, with `ftol=gtol=0` for fixed workloads.
+With OpenBLAS, I tested [`unconstrained_two_loop.patch`](https://github.com/HirokiHamaguchi/scipy-issue-about-l-bfgs-b/blob/master/profiling-and-benchmarking/unconstrained_two_loop.patch), a small prototype that replaces the unconstrained part with the standard L-BFGS two-loop recursion when there are no bounds.
 
-Wall time, thread CPU time, context switches, and numerical results are
-retained for every solve. Summaries use paired baseline/candidate time ratios
-and bootstrap intervals. Values above one favor the candidate. The intervals
-describe sampled rounds and do not establish a worst-case runtime guarantee.
+This is only a preliminary experiment, not a patch that I consider ready to propose in a pull request.
+Before pursuing such a change, I would need to understand the current solver's control flow, memory-reset behavior, and numerical behavior more deeply, and then evaluate the change with appropriate tests.
 
-## Results and current status
+### 3-2: Results
 
-See the [result index](results/README.md). Complete-build outputs go to
-`results/full-scipy/`. They have not yet been produced: the existing local
-environment needs newer Cython/Pythran and the two pinned source checkouts.
+Raw results are available for [baseline](https://github.com/HirokiHamaguchi/scipy-issue-about-l-bfgs-b/blob/master/profiling-and-benchmarking/results/patched-comparison/baseline/openblas.json) and [prototype](https://github.com/HirokiHamaguchi/scipy-issue-about-l-bfgs-b/blob/master/profiling-and-benchmarking/results/patched-comparison/patched-ver1/openblas.json).
 
-The recorded C-core experiment remains under `results/c-core-20261126/`, with
-its original files unchanged. It used an older installed SciPy Python driver
-and freshly compiled C extensions, and is identified accordingly. Its numeric
-and timing results are not attributed to the complete-build recipe.
+The following figures compare the baseline and prototype under the two OpenBLAS thread settings, with shading spanning the minimum and maximum.
+The x-axis is the number of variables `n`, and the y-axis is the elapsed time in seconds.
 
-A forced memory-reset test, the full SciPy suite, additional BLAS/backend
-configurations, and CUTEst remain separate pending checks.
+![Baseline and two-loop zero-chain benchmark](https://raw.githubusercontent.com/HirokiHamaguchi/scipy-issue-about-l-bfgs-b/master/profiling-and-benchmarking/figures/patched_zero_chain.png)
 
-[options]: https://docs.scipy.org/doc/scipy/reference/optimize.minimize-lbfgsb.html
+![Baseline and two-loop diagonal benchmark](https://raw.githubusercontent.com/HirokiHamaguchi/scipy-issue-about-l-bfgs-b/master/profiling-and-benchmarking/figures/patched_diagonal_quadratic.png)
+
+The prototype substantially reduces per-iteration wall time.
+Representative median speedups:
+
+| Problem | BLAS threads | `n=10,000` | `n=100,000` | `n=1,000,000` |
+| --- | --- | ---: | ---: | ---: |
+| Zero-chain | default | 2.26x | 2.31x | 1.78x |
+| Zero-chain | 1 | 1.90x | 1.83x | 1.55x |
+| Diagonal quadratic | default | 1.98x | 2.00x | 1.84x |
+| Diagonal quadratic | 1 | 2.09x | 1.62x | 1.54x |
+
+The recorded result for every configuration reached the requested iteration limit.
+Baseline and prototype used the same number of function evaluations for the diagonal problem.
+The zero-chain prototype used 309 instead of 308.
+Final objectives and gradient norms are close but not bitwise identical.
+The largest differences occur for the largest diagonal problem, where both runs stop at 100 iterations without converging.
+The two-loop recursion is algebraically equivalent for the same correction pairs, but different floating-point operation ordering can alter the line search. These timing results therefore do not establish numerical equivalence.
+
+## Discussion
+
+What we have observed is mainly the following three points:
+
+- On this machine, the tested OpenBLAS configuration exhibits a threading crossover around $n=10^4$. No comparable crossover was observed with the tested MKL configuration.
+- Independently of that crossover, single-threaded profiles show that the box-constrained subspace routines `subsm` and `formk` dominate the common solver-side CPU cost.
+- For unconstrained problems, we can confirm that using the standard L-BFGS two-loop recursion can reduce the elapsed time.
+
+We have confirmed that the elapsed time can be reduced for unconstrained problems, but I would like to hear the SciPy community's opinions.
+If you would like to see further profiling results or have any opinions on the direction of the fix, please let me know.
