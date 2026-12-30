@@ -1,0 +1,118 @@
+{
+  "revision": "2abb38d46c506749707cc1f00302f8106f9c3eb9",
+  "patch_sha256": "c16a2bd073eb6b031545b22647eb32a85506ecfc4dc8b8a893fc9e90196ae086",
+  "settings": {
+    "default": {},
+    "ftol0": {
+      "ftol": 0.0
+    },
+    "maxcor1": {
+      "maxcor": 1
+    }
+  },
+  "blas_threads": 1,
+  "name": "DMN15102LS",
+  "n": 66,
+  "kind": "U",
+  "repeats": 1,
+  "baseline": {
+    "default": [
+      {
+        "success": true,
+        "status": 0,
+        "message": "CONVERGENCE: RELATIVE REDUCTION OF F <= FACTR*EPSMCH",
+        "nit": 4353,
+        "nfev": 4744,
+        "njev": 4744,
+        "elapsed": 32.155495092999445,
+        "x_hash": "247c1abe78149b487a4144b19dd0aeecb37f46414fd9ded0d6b6ce3ec9d2fd89",
+        "grad_hash": "110499af9d3489ed926900094f5c04ec7549f9c901a1b04ebe9b80ed642770bb",
+        "fun": 8734.335361944937,
+        "grad_inf": 19.57022806957502,
+        "projected_grad_inf": 19.57022806957502
+      }
+    ],
+    "ftol0": [
+      {
+        "success": false,
+        "status": 1,
+        "message": "STOP: TOTAL NO. OF F,G EVALUATIONS EXCEEDS LIMIT",
+        "nit": 13673,
+        "nfev": 15001,
+        "njev": 15001,
+        "elapsed": 91.61571506899963,
+        "x_hash": "d6814f9832bcf3c2b5be40af568bb031d6e3147212c8ed97c4937f3a538e8e79",
+        "grad_hash": "67054a89b849e8194b5844d5a18f1d6f1757a0f3f167e5cd0cb22776a6a512f2",
+        "fun": 8730.778977704604,
+        "grad_inf": 4.4865226798197,
+        "projected_grad_inf": 4.4865226798197
+      }
+    ],
+    "maxcor1": [
+      {
+        "success": true,
+        "status": 0,
+        "message": "CONVERGENCE: RELATIVE REDUCTION OF F <= FACTR*EPSMCH",
+        "nit": 3877,
+        "nfev": 4670,
+        "njev": 4670,
+        "elapsed": 29.810340205999637,
+        "x_hash": "5d0fd207b29e198ec128a0dcedba198d5cc66570a66b86584a4aab81703df870",
+        "grad_hash": "830fd8327a77af53c2f26cb7638477c3b484e5e1d4e883f22e4a019a187f802a",
+        "fun": 8578.26323164574,
+        "grad_inf": 20.676263331749535,
+        "projected_grad_inf": 20.676263331749535
+      }
+    ]
+  },
+  "patched": {
+    "default": [
+      {
+        "success": true,
+        "status": 0,
+        "message": "CONVERGENCE: RELATIVE REDUCTION OF F <= FACTR*EPSMCH",
+        "nit": 3972,
+        "nfev": 4357,
+        "njev": 4357,
+        "elapsed": 26.813315739000245,
+        "x_hash": "c592b26ec1a74c0b613ec8ff07cf26a6316ce21a5c838b6592be48cd28482a14",
+        "grad_hash": "7fa878e7c53135e08bdad5b3d9b8d9541b95a4d6ca0e80f53eedda06c3c5056d",
+        "fun": 8734.760936300845,
+        "grad_inf": 28.25243662045193,
+        "projected_grad_inf": 28.25243662045193
+      }
+    ],
+    "ftol0": [
+      {
+        "success": false,
+        "status": 1,
+        "message": "STOP: TOTAL NO. OF F,G EVALUATIONS EXCEEDS LIMIT",
+        "nit": 13607,
+        "nfev": 15001,
+        "njev": 15001,
+        "elapsed": 92.87565226400056,
+        "x_hash": "e9c95352bde4b03f0600636f324b16a5fd44d88a467c53de8e7af9541d55f9f9",
+        "grad_hash": "d39c469fda1db94620cdd24860b0346c772b74d95903b86a113893ba0f78b7b2",
+        "fun": 8732.36168583858,
+        "grad_inf": 3.4818266771187356,
+        "projected_grad_inf": 3.4818266771187356
+      }
+    ],
+    "maxcor1": [
+      {
+        "success": true,
+        "status": 0,
+        "message": "CONVERGENCE: RELATIVE REDUCTION OF F <= FACTR*EPSMCH",
+        "nit": 5756,
+        "nfev": 7004,
+        "njev": 7004,
+        "elapsed": 43.64412376099972,
+        "x_hash": "549ef9fee5ba4b2aaa86caae8e34fcc50afb08bc5203c26d7ef58629fde869d3",
+        "grad_hash": "adaf6f87baf080cfa98e69a221e144efb52523e44a00f7dc6ef4b2d3bc98a180",
+        "fun": 8535.407769756035,
+        "grad_inf": 6.665106986868249,
+        "projected_grad_inf": 6.665106986868249
+      }
+    ]
+  }
+}

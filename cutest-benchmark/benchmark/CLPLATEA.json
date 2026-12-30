@@ -1,0 +1,118 @@
+{
+  "revision": "2abb38d46c506749707cc1f00302f8106f9c3eb9",
+  "patch_sha256": "c16a2bd073eb6b031545b22647eb32a85506ecfc4dc8b8a893fc9e90196ae086",
+  "settings": {
+    "default": {},
+    "ftol0": {
+      "ftol": 0.0
+    },
+    "maxcor1": {
+      "maxcor": 1
+    }
+  },
+  "blas_threads": 1,
+  "name": "CLPLATEA",
+  "n": 4970,
+  "kind": "U",
+  "repeats": 1,
+  "baseline": {
+    "default": [
+      {
+        "success": true,
+        "status": 0,
+        "message": "CONVERGENCE: RELATIVE REDUCTION OF F <= FACTR*EPSMCH",
+        "nit": 601,
+        "nfev": 630,
+        "njev": 630,
+        "elapsed": 0.5964319079994311,
+        "x_hash": "d446cc1123a97fd6eb0b52b64e1e96f83baa496714ddbe0cb8b09d99f1ecfd2b",
+        "grad_hash": "309250bb5e63f4936d7380257de1a17e0319244e21d01fd0f904e8736172804e",
+        "fun": -0.012592033829633122,
+        "grad_inf": 3.846391184324921e-05,
+        "projected_grad_inf": 3.846391184324921e-05
+      }
+    ],
+    "ftol0": [
+      {
+        "success": true,
+        "status": 0,
+        "message": "CONVERGENCE: NORM OF PROJECTED GRADIENT <= PGTOL",
+        "nit": 622,
+        "nfev": 652,
+        "njev": 652,
+        "elapsed": 0.6641141549998792,
+        "x_hash": "7810c11bac13b8d20c188a5b8998a99d14f5a7cdfb61e41a423c52ea0336991e",
+        "grad_hash": "82a22ef6e102a384608b075313ca1e2d2c50e879dd883a30b6996fa4cf8a34f9",
+        "fun": -0.012592069238467458,
+        "grad_inf": 7.065819085216862e-06,
+        "projected_grad_inf": 7.065819085216862e-06
+      }
+    ],
+    "maxcor1": [
+      {
+        "success": true,
+        "status": 0,
+        "message": "CONVERGENCE: RELATIVE REDUCTION OF F <= FACTR*EPSMCH",
+        "nit": 1007,
+        "nfev": 1089,
+        "njev": 1089,
+        "elapsed": 0.9032814809997944,
+        "x_hash": "4184f38753bda781afd1cf428dcc0adf80a2d4bbc3b1872a04703a0874260f82",
+        "grad_hash": "a7211dd4e40b1eac3916567e67e40f96a4b88ea8ee20c0d6b319713de255419d",
+        "fun": -0.012587747668477162,
+        "grad_inf": 6.313111387105247e-05,
+        "projected_grad_inf": 6.313111387105247e-05
+      }
+    ]
+  },
+  "patched": {
+    "default": [
+      {
+        "success": true,
+        "status": 0,
+        "message": "CONVERGENCE: RELATIVE REDUCTION OF F <= FACTR*EPSMCH",
+        "nit": 544,
+        "nfev": 567,
+        "njev": 567,
+        "elapsed": 0.39226545300061844,
+        "x_hash": "2163597a8197682ef8787a25342e629a64cf17a1af22ba233c5806d8eeda3ee6",
+        "grad_hash": "bc99ec67efae5e69e8be8e06b02fb617487f021b6dbc322fa0b8957aa1784c3b",
+        "fun": -0.012592057703417356,
+        "grad_inf": 2.582779345551003e-05,
+        "projected_grad_inf": 2.582779345551003e-05
+      }
+    ],
+    "ftol0": [
+      {
+        "success": true,
+        "status": 0,
+        "message": "CONVERGENCE: NORM OF PROJECTED GRADIENT <= PGTOL",
+        "nit": 587,
+        "nfev": 612,
+        "njev": 612,
+        "elapsed": 0.47968846399999165,
+        "x_hash": "830306967593f272fd70b7d5e5c9b8ac1de5c2bcbbc0158231d9df13602af5dc",
+        "grad_hash": "376bdb0ae7cb82e0ee6b6e6195c0d8aabaa04a58a3c2a53547508c4f76efbd08",
+        "fun": -0.012592089278880687,
+        "grad_inf": 9.121992478683394e-06,
+        "projected_grad_inf": 9.121992478683394e-06
+      }
+    ],
+    "maxcor1": [
+      {
+        "success": true,
+        "status": 0,
+        "message": "CONVERGENCE: RELATIVE REDUCTION OF F <= FACTR*EPSMCH",
+        "nit": 954,
+        "nfev": 1019,
+        "njev": 1019,
+        "elapsed": 0.6986439399997835,
+        "x_hash": "1108b883a3002b9a8670bab4eec51ba842963fef116fecc8ce9fd7044b1859cb",
+        "grad_hash": "7d6dfa9a25a1fee1590260e41ec8138a037060e4cbe22c32853f26e64137b9e9",
+        "fun": -0.012583133814086026,
+        "grad_inf": 6.966281279986719e-05,
+        "projected_grad_inf": 6.966281279986719e-05
+      }
+    ]
+  }
+}

@@ -1,0 +1,118 @@
+{
+  "revision": "2abb38d46c506749707cc1f00302f8106f9c3eb9",
+  "patch_sha256": "c16a2bd073eb6b031545b22647eb32a85506ecfc4dc8b8a893fc9e90196ae086",
+  "settings": {
+    "default": {},
+    "ftol0": {
+      "ftol": 0.0
+    },
+    "maxcor1": {
+      "maxcor": 1
+    }
+  },
+  "blas_threads": 1,
+  "name": "TORSIONA",
+  "n": 5184,
+  "kind": "B",
+  "repeats": 1,
+  "baseline": {
+    "default": [
+      {
+        "success": true,
+        "status": 0,
+        "message": "CONVERGENCE: NORM OF PROJECTED GRADIENT <= PGTOL",
+        "nit": 85,
+        "nfev": 88,
+        "njev": 88,
+        "elapsed": 0.12583695900048042,
+        "x_hash": "3fc4ef1953eeaf1976d475a57e1f1fcf8ed7c603b2e68de85a4fde7f8d725058",
+        "grad_hash": "68d4c6f4a212e086e79a09b374c02d46ad81b4e3c45bbf446281a60f99a5abb0",
+        "fun": -0.4182960443652421,
+        "grad_inf": 0.0009382633379999856,
+        "projected_grad_inf": 9.612234090973157e-06
+      }
+    ],
+    "ftol0": [
+      {
+        "success": true,
+        "status": 0,
+        "message": "CONVERGENCE: NORM OF PROJECTED GRADIENT <= PGTOL",
+        "nit": 85,
+        "nfev": 88,
+        "njev": 88,
+        "elapsed": 0.1347641519996614,
+        "x_hash": "3fc4ef1953eeaf1976d475a57e1f1fcf8ed7c603b2e68de85a4fde7f8d725058",
+        "grad_hash": "68d4c6f4a212e086e79a09b374c02d46ad81b4e3c45bbf446281a60f99a5abb0",
+        "fun": -0.4182960443652421,
+        "grad_inf": 0.0009382633379999856,
+        "projected_grad_inf": 9.612234090973157e-06
+      }
+    ],
+    "maxcor1": [
+      {
+        "success": true,
+        "status": 0,
+        "message": "CONVERGENCE: NORM OF PROJECTED GRADIENT <= PGTOL",
+        "nit": 117,
+        "nfev": 127,
+        "njev": 127,
+        "elapsed": 0.11805795200052671,
+        "x_hash": "e4f237ef5c6de346d71989521e9b50f30486b0aff1a81ae7cb3e80a57ae0fb13",
+        "grad_hash": "0040a740bb4142c15048cb87d00199cc13631b747a7535aad133fc7720866d31",
+        "fun": -0.4182960854083109,
+        "grad_inf": 0.0009382633379999856,
+        "projected_grad_inf": 6.696730929052139e-06
+      }
+    ]
+  },
+  "patched": {
+    "default": [
+      {
+        "success": true,
+        "status": 0,
+        "message": "CONVERGENCE: NORM OF PROJECTED GRADIENT <= PGTOL",
+        "nit": 85,
+        "nfev": 88,
+        "njev": 88,
+        "elapsed": 0.11805132100016635,
+        "x_hash": "3fc4ef1953eeaf1976d475a57e1f1fcf8ed7c603b2e68de85a4fde7f8d725058",
+        "grad_hash": "68d4c6f4a212e086e79a09b374c02d46ad81b4e3c45bbf446281a60f99a5abb0",
+        "fun": -0.4182960443652421,
+        "grad_inf": 0.0009382633379999856,
+        "projected_grad_inf": 9.612234090973157e-06
+      }
+    ],
+    "ftol0": [
+      {
+        "success": true,
+        "status": 0,
+        "message": "CONVERGENCE: NORM OF PROJECTED GRADIENT <= PGTOL",
+        "nit": 85,
+        "nfev": 88,
+        "njev": 88,
+        "elapsed": 0.13787403700007417,
+        "x_hash": "3fc4ef1953eeaf1976d475a57e1f1fcf8ed7c603b2e68de85a4fde7f8d725058",
+        "grad_hash": "68d4c6f4a212e086e79a09b374c02d46ad81b4e3c45bbf446281a60f99a5abb0",
+        "fun": -0.4182960443652421,
+        "grad_inf": 0.0009382633379999856,
+        "projected_grad_inf": 9.612234090973157e-06
+      }
+    ],
+    "maxcor1": [
+      {
+        "success": true,
+        "status": 0,
+        "message": "CONVERGENCE: NORM OF PROJECTED GRADIENT <= PGTOL",
+        "nit": 117,
+        "nfev": 127,
+        "njev": 127,
+        "elapsed": 0.17746485000043322,
+        "x_hash": "e4f237ef5c6de346d71989521e9b50f30486b0aff1a81ae7cb3e80a57ae0fb13",
+        "grad_hash": "0040a740bb4142c15048cb87d00199cc13631b747a7535aad133fc7720866d31",
+        "fun": -0.4182960854083109,
+        "grad_inf": 0.0009382633379999856,
+        "projected_grad_inf": 6.696730929052139e-06
+      }
+    ]
+  }
+}
