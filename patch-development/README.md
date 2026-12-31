@@ -6,7 +6,14 @@ It skips `formk`, `cmprlb` and `subsm` in that case and leaves the line search u
 The [September prototype](../profiling-and-benchmarking/unconstrained_two_loop.patch) introduced a helper function for the recursion.
 The November revision puts the recursion in `mainlb` and computes the trial point in one loop instead of two BLAS calls.
 
-## Experiment on November 26, 2026
+The [comparison of three alternatives](alternatives/README.md) explains why the November revision limits the shortcut to unconstrained problems.
+
+## Experiments on November 26, 2026
+
+The [complete SciPy builds](results/full-scipy-20261126/README.md) gave median speedups of 1.43× to 1.89× on unconstrained problems across 540 timed solves covering five problem families.
+The table below reports a separate experiment with the C extensions.
+
+### C extensions
 
 The [experiment scripts](https://github.com/HirokiHamaguchi/scipy-issue-about-l-bfgs-b/tree/bb9232de665ac0029766db8f05fe8b088e88b938/profiling-and-benchmarking) compared the November patch with unmodified [SciPy `23c62b9`](https://github.com/scipy/scipy/blob/23c62b952e710e15cedffa4221aaafc49deca0e9/scipy/optimize/src/lbfgsb.c).
 Both [C extensions](results/c-core-20261126/build.json) ran with the same older SciPy Python driver and one OpenBLAS thread.

@@ -1,0 +1,289 @@
+--- a/scipy/optimize/src/lbfgsb.c
++++ b/scipy/optimize/src/lbfgsb.c
+@@ -86,6 +86,10 @@
+ static void errclb(
+     CBLAS_INT n, CBLAS_INT m, double factr, double* l,
+     double* u, CBLAS_INT* nbd, CBLAS_INT* task, CBLAS_INT* task_msg, CBLAS_INT* info, CBLAS_INT* k
++);
++static void rebuild_subspace_products(
++    CBLAS_INT n, CBLAS_INT m, CBLAS_INT nfree, CBLAS_INT* index,
++    double* ws, double* wy, CBLAS_INT col, CBLAS_INT head, double* snd
+ );
+ static void formk(
+     CBLAS_INT n, CBLAS_INT nsub, CBLAS_INT* ind, CBLAS_INT nenter,
+@@ -126,7 +130,7 @@
+     CBLAS_INT n, CBLAS_INT m, CBLAS_INT nsub, CBLAS_INT* ind, double* l,
+     double* u, CBLAS_INT* nbd, double* x, double* d, double* xp,
+     double* ws, double* wy, double theta, double* xx,
+-    double* gg, CBLAS_INT col, CBLAS_INT head, CBLAS_INT* iword, double* wv,
++    double* gg, double* sy, CBLAS_INT col, CBLAS_INT head, CBLAS_INT* iword, double* wv,
+     double* wn, CBLAS_INT* info
+ );
+ 
+@@ -649,6 +653,10 @@
+ 
+     if (*task == START) {
+ 
++        // Previously unused save slot: SND is stale after a full-free skip.
++        // This slot survives reverse communication and nfree == 0.
++        isave[1] = 0;
++
+         // Initialize counters and scalars
+         col = 0;      // size  : Actual number of variable metric corrections
+         head = 0;     // index : Location of the first s- or y-vector in S or Y
+@@ -847,8 +855,18 @@
+             //                 [L_a -R_z           theta*S'AA'S ]
+             //   where     E = [-I  0]
+             //                 [ 0  I]
+-            if (wrk)
+-            {
++            if (nfree == n)
++            {
++                isave[1] = 1;
++            } else if (isave[1]) {
++                rebuild_subspace_products(n, m, nfree, index, ws, wy,
++                                           col, head, snd);
++                // SND already contains this history and this free set.
++                // Suppress only formk's incremental update, not solver state.
++                formk(n, nfree, index, 0, n, indx2, iupdat, 0, wn, snd,
++                    m, ws, wy, sy, theta, col, head, &info);
++                isave[1] = 0;
++            } else if (wrk) {
+                 formk(n, nfree, index, nenter, ileave, indx2, iupdat, updatd, wn, snd,
+                     m, ws, wy, sy, theta, col, head, &info);
+             }
+@@ -866,13 +884,16 @@
+             }
+ 
+             // compute r=-Z'B(xcp-xk)-Z'g (using wa(2m+1)=W'(xcp-x) from 'cauchy').
+-            cmprlb(n, m, x, g, ws, wy, sy, wt, z, r, wa, index, theta, col, head, nfree,
+-                cnstnd, &info);
++            if (nfree < n)
++            {
++                cmprlb(n, m, x, g, ws, wy, sy, wt, z, r, wa, index, theta, col, head, nfree,
++                    cnstnd, &info);
++            }
+ 
+             if (info == 0)
+             {
+                 // Call the direct method.
+-                subsm(n, m, nfree, index, l, u, nbd, z, r, xp, ws, wy, theta, x, g, col,
++                subsm(n, m, nfree, index, l, u, nbd, z, r, xp, ws, wy, theta, x, g, sy, col,
+                     head, &iword, wa, wn, &info);
+             }
+             
+@@ -1878,6 +1899,53 @@
+ }
+ 
+ 
++static void
++rebuild_subspace_products(CBLAS_INT n, CBLAS_INT m, CBLAS_INT nfree,
++                          CBLAS_INT* index, double* ws, double* wy,
++                          CBLAS_INT col, CBLAS_INT head, double* snd)
++{
++    CBLAS_INT i, j, k, row, si, sj, first, last, m2 = 2*m;
++    double yy, ss, sy;
++
++    // Reconstruct the same lower blocks maintained incrementally by formk.
++    for (i = 0; i < col; i++)
++    {
++        si = (head + i) % m;
++        for (j = 0; j < col; j++)
++        {
++            sj = (head + j) % m;
++            if (i >= j)
++            {
++                yy = 0.0;
++                ss = 0.0;
++                for (k = 0; k < nfree; k++)
++                {
++                    row = index[k];
++                    yy += wy[row + n*si]*wy[row + n*sj];
++                }
++                for (k = nfree; k < n; k++)
++                {
++                    row = index[k];
++                    ss += ws[row + n*si]*ws[row + n*sj];
++                }
++                snd[i + m2*j] = yy;
++                snd[m + i + m2*(m + j)] = ss;
++            }
++            // Cross block: upper/diagonal R_z is free, strict lower L_a active.
++            first = (i <= j ? 0 : nfree);
++            last = (i <= j ? nfree : n);
++            sy = 0.0;
++            for (k = first; k < last; k++)
++            {
++                row = index[k];
++                sy += ws[row + n*si]*wy[row + n*sj];
++            }
++            snd[m + i + m2*j] = sy;
++        }
++    }
++}
++
++
+ void
+ formk(CBLAS_INT n, CBLAS_INT nsub, CBLAS_INT* ind, CBLAS_INT nenter, CBLAS_INT ileave,
+       CBLAS_INT* indx2, CBLAS_INT iupdat, CBLAS_INT updatd, double* wn,
+@@ -2805,10 +2873,41 @@
+ }
+ 
+ 
++static void
++lbfgs_inverse_product(CBLAS_INT n, CBLAS_INT m, double* d, double* ws,
++                      double* wy, double* sy, double theta, CBLAS_INT col,
++                      CBLAS_INT head, double* alpha)
++{
++    CBLAS_INT i, slot, one_int = 1;
++    double coefficient, beta, scale = 1.0 / theta;
++
++    // SY is in logical history order; WS/WY use circular storage slots.
++    for (i = col; i-- > 0; )
++    {
++        slot = (head + i) % m;
++        alpha[i] = BLAS_FUNC(ddot)(
++            &n, &ws[n*slot], &one_int, d, &one_int) / sy[i + m*i];
++        coefficient = -alpha[i];
++        BLAS_FUNC(daxpy)(
++            &n, &coefficient, &wy[n*slot], &one_int, d, &one_int);
++    }
++    BLAS_FUNC(dscal)(&n, &scale, d, &one_int);
++    for (i = 0; i < col; i++)
++    {
++        slot = (head + i) % m;
++        beta = BLAS_FUNC(ddot)(
++            &n, &wy[n*slot], &one_int, d, &one_int) / sy[i + m*i];
++        coefficient = alpha[i] - beta;
++        BLAS_FUNC(daxpy)(
++            &n, &coefficient, &ws[n*slot], &one_int, d, &one_int);
++    }
++}
++
++
+ void subsm(CBLAS_INT n, CBLAS_INT m, CBLAS_INT nsub, CBLAS_INT* ind,
+            double* l, double* u, CBLAS_INT* nbd, double* x,
+            double* d, double* xp, double* ws, double* wy,
+-           double theta, double* xx, double* gg, CBLAS_INT col,
++           double theta, double* xx, double* gg, double* sy, CBLAS_INT col,
+            CBLAS_INT head, CBLAS_INT* iword, double* wv, double* wn, CBLAS_INT* info)
+ {
+     //     **********************************************************************
+@@ -2995,56 +3094,67 @@
+     // ind, head are index variables/arrays.
+     if (nsub <= 0) { return; }
+ 
+-    // Compute wv = W'Zd.
+-    pointr = head;
+-    for (i = 0; i < col; i++)
+-    {
+-        temp1 = 0.0;
+-        temp2 = 0.0;
+-        for (j = 0; j < nsub; j++)
+-        {
+-            k = ind[j];
+-            temp1 += wy[k + n*pointr]*d[j];
+-            temp2 += ws[k + n*pointr]*d[j];
+-        }
+-        wv[i] = temp1;
+-        wv[col + i] = theta*temp2;
+-        pointr = (pointr + 1) % m;
+-    }
+-
+-    // Compute wv:=K^(-1)wv.
+-    m2 = 2*m;
+-    col2 = 2*col;
+-
+-    // dtrtrs(uplo, trans, diag, n, nrhs, a, lda, b, ldb, info)
+-    BLAS_FUNC(dtrtrs)(uplo, trans, diag, &col2, &one_int, wn, &m2, wv, &m2, info);
+-    if (*info != 0) { return; }
+-
+-    for (i = 0; i < col; i++) { wv[i] = -wv[i]; }
+-
+-    trans = "N";
+-    BLAS_FUNC(dtrtrs)(uplo, trans, diag, &col2, &one_int, wn, &m2, wv, &m2, info);
+-    if (*info != 0) { return; }
+-
+-    // Compute d = (1/theta)d + (1/theta**2)Z'W wv.
+-    pointr = head;
+-    for (jy = 0; jy < col; jy++)
+-    {
+-        js = col + jy;
+-        for (i = 0; i < nsub; i++)
+-        {
+-            k = ind[i];
+-            d[i] = d[i] + (wy[k + n*pointr] * wv[jy] / theta) +
+-                          (ws[k + n*pointr] * wv[js]);
+-        }
+-        // 30
+-        pointr = (pointr + 1) % m;
+-    }
+-    // 40
+-
+-    temp = 1.0 / theta;
+-    // n, da, dx, incx
+-    BLAS_FUNC(dscal)(&nsub, &temp, d, &one_int);
++    if (nsub == n)
++    {
++        // freev orders a full free set as index[i] == i.
++        // The full-space Newton point is xx - H*gg. The common safeguard
++        // expects a displacement from the GCP x, not from xx.
++        for (i = 0; i < n; i++) { d[i] = -gg[i]; }
++        lbfgs_inverse_product(n, m, d, ws, wy, sy, theta, col, head, wv);
++        for (i = 0; i < n; i++) { d[i] += xx[i] - x[i]; }
++        *info = 0;
++    } else {
++        // Compute wv = W'Zd.
++        pointr = head;
++        for (i = 0; i < col; i++)
++        {
++            temp1 = 0.0;
++            temp2 = 0.0;
++            for (j = 0; j < nsub; j++)
++            {
++                k = ind[j];
++                temp1 += wy[k + n*pointr]*d[j];
++                temp2 += ws[k + n*pointr]*d[j];
++            }
++            wv[i] = temp1;
++            wv[col + i] = theta*temp2;
++            pointr = (pointr + 1) % m;
++        }
++
++        // Compute wv:=K^(-1)wv.
++        m2 = 2*m;
++        col2 = 2*col;
++
++        // dtrtrs(uplo, trans, diag, n, nrhs, a, lda, b, ldb, info)
++        BLAS_FUNC(dtrtrs)(uplo, trans, diag, &col2, &one_int, wn, &m2, wv, &m2, info);
++        if (*info != 0) { return; }
++
++        for (i = 0; i < col; i++) { wv[i] = -wv[i]; }
++
++        trans = "N";
++        BLAS_FUNC(dtrtrs)(uplo, trans, diag, &col2, &one_int, wn, &m2, wv, &m2, info);
++        if (*info != 0) { return; }
++
++        // Compute d = (1/theta)d + (1/theta**2)Z'W wv.
++        pointr = head;
++        for (jy = 0; jy < col; jy++)
++        {
++            js = col + jy;
++            for (i = 0; i < nsub; i++)
++            {
++                k = ind[i];
++                d[i] = d[i] + (wy[k + n*pointr] * wv[jy] / theta) +
++                              (ws[k + n*pointr] * wv[js]);
++            }
++            // 30
++            pointr = (pointr + 1) % m;
++        }
++        // 40
++
++        temp = 1.0 / theta;
++        // n, da, dx, incx
++        BLAS_FUNC(dscal)(&nsub, &temp, d, &one_int);
++    }
+ 
+     // -----------------------------------------------------
+     // Let us try the projection, d is the Newton direction.

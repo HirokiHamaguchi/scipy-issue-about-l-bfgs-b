@@ -1,0 +1,178 @@
+--- a/scipy/optimize/src/lbfgsb.c
++++ b/scipy/optimize/src/lbfgsb.c
+@@ -126,7 +126,7 @@
+     CBLAS_INT n, CBLAS_INT m, CBLAS_INT nsub, CBLAS_INT* ind, double* l,
+     double* u, CBLAS_INT* nbd, double* x, double* d, double* xp,
+     double* ws, double* wy, double theta, double* xx,
+-    double* gg, CBLAS_INT col, CBLAS_INT head, CBLAS_INT* iword, double* wv,
++    double* gg, double* sy, CBLAS_INT col, CBLAS_INT head, CBLAS_INT* iword, double* wv,
+     double* wn, CBLAS_INT* info
+ );
+ 
+@@ -872,7 +872,7 @@
+             if (info == 0)
+             {
+                 // Call the direct method.
+-                subsm(n, m, nfree, index, l, u, nbd, z, r, xp, ws, wy, theta, x, g, col,
++                subsm(n, m, nfree, index, l, u, nbd, z, r, xp, ws, wy, theta, x, g, sy, col,
+                     head, &iword, wa, wn, &info);
+             }
+             
+@@ -2805,10 +2805,41 @@
+ }
+ 
+ 
++static void
++lbfgs_inverse_product(CBLAS_INT n, CBLAS_INT m, double* d, double* ws,
++                      double* wy, double* sy, double theta, CBLAS_INT col,
++                      CBLAS_INT head, double* alpha)
++{
++    CBLAS_INT i, slot, one_int = 1;
++    double coefficient, beta, scale = 1.0 / theta;
++
++    // SY is in logical history order; WS/WY use circular storage slots.
++    for (i = col; i-- > 0; )
++    {
++        slot = (head + i) % m;
++        alpha[i] = BLAS_FUNC(ddot)(
++            &n, &ws[n*slot], &one_int, d, &one_int) / sy[i + m*i];
++        coefficient = -alpha[i];
++        BLAS_FUNC(daxpy)(
++            &n, &coefficient, &wy[n*slot], &one_int, d, &one_int);
++    }
++    BLAS_FUNC(dscal)(&n, &scale, d, &one_int);
++    for (i = 0; i < col; i++)
++    {
++        slot = (head + i) % m;
++        beta = BLAS_FUNC(ddot)(
++            &n, &wy[n*slot], &one_int, d, &one_int) / sy[i + m*i];
++        coefficient = alpha[i] - beta;
++        BLAS_FUNC(daxpy)(
++            &n, &coefficient, &ws[n*slot], &one_int, d, &one_int);
++    }
++}
++
++
+ void subsm(CBLAS_INT n, CBLAS_INT m, CBLAS_INT nsub, CBLAS_INT* ind,
+            double* l, double* u, CBLAS_INT* nbd, double* x,
+            double* d, double* xp, double* ws, double* wy,
+-           double theta, double* xx, double* gg, CBLAS_INT col,
++           double theta, double* xx, double* gg, double* sy, CBLAS_INT col,
+            CBLAS_INT head, CBLAS_INT* iword, double* wv, double* wn, CBLAS_INT* info)
+ {
+     //     **********************************************************************
+@@ -2995,56 +3026,64 @@
+     // ind, head are index variables/arrays.
+     if (nsub <= 0) { return; }
+ 
+-    // Compute wv = W'Zd.
+-    pointr = head;
+-    for (i = 0; i < col; i++)
+-    {
+-        temp1 = 0.0;
+-        temp2 = 0.0;
+-        for (j = 0; j < nsub; j++)
+-        {
+-            k = ind[j];
+-            temp1 += wy[k + n*pointr]*d[j];
+-            temp2 += ws[k + n*pointr]*d[j];
+-        }
+-        wv[i] = temp1;
+-        wv[col + i] = theta*temp2;
+-        pointr = (pointr + 1) % m;
+-    }
+-
+-    // Compute wv:=K^(-1)wv.
+-    m2 = 2*m;
+-    col2 = 2*col;
+-
+-    // dtrtrs(uplo, trans, diag, n, nrhs, a, lda, b, ldb, info)
+-    BLAS_FUNC(dtrtrs)(uplo, trans, diag, &col2, &one_int, wn, &m2, wv, &m2, info);
+-    if (*info != 0) { return; }
+-
+-    for (i = 0; i < col; i++) { wv[i] = -wv[i]; }
+-
+-    trans = "N";
+-    BLAS_FUNC(dtrtrs)(uplo, trans, diag, &col2, &one_int, wn, &m2, wv, &m2, info);
+-    if (*info != 0) { return; }
+-
+-    // Compute d = (1/theta)d + (1/theta**2)Z'W wv.
+-    pointr = head;
+-    for (jy = 0; jy < col; jy++)
+-    {
+-        js = col + jy;
+-        for (i = 0; i < nsub; i++)
+-        {
+-            k = ind[i];
+-            d[i] = d[i] + (wy[k + n*pointr] * wv[jy] / theta) +
+-                          (ws[k + n*pointr] * wv[js]);
+-        }
+-        // 30
+-        pointr = (pointr + 1) % m;
+-    }
+-    // 40
+-
+-    temp = 1.0 / theta;
+-    // n, da, dx, incx
+-    BLAS_FUNC(dscal)(&nsub, &temp, d, &one_int);
++    if (nsub == n)
++    {
++        // freev orders a full free set as index[i] == i.
++        // Reuse WV for alpha; the existing safeguard below is unchanged.
++        lbfgs_inverse_product(n, m, d, ws, wy, sy, theta, col, head, wv);
++        *info = 0;
++    } else {
++        // Compute wv = W'Zd.
++        pointr = head;
++        for (i = 0; i < col; i++)
++        {
++            temp1 = 0.0;
++            temp2 = 0.0;
++            for (j = 0; j < nsub; j++)
++            {
++                k = ind[j];
++                temp1 += wy[k + n*pointr]*d[j];
++                temp2 += ws[k + n*pointr]*d[j];
++            }
++            wv[i] = temp1;
++            wv[col + i] = theta*temp2;
++            pointr = (pointr + 1) % m;
++        }
++
++        // Compute wv:=K^(-1)wv.
++        m2 = 2*m;
++        col2 = 2*col;
++
++        // dtrtrs(uplo, trans, diag, n, nrhs, a, lda, b, ldb, info)
++        BLAS_FUNC(dtrtrs)(uplo, trans, diag, &col2, &one_int, wn, &m2, wv, &m2, info);
++        if (*info != 0) { return; }
++
++        for (i = 0; i < col; i++) { wv[i] = -wv[i]; }
++
++        trans = "N";
++        BLAS_FUNC(dtrtrs)(uplo, trans, diag, &col2, &one_int, wn, &m2, wv, &m2, info);
++        if (*info != 0) { return; }
++
++        // Compute d = (1/theta)d + (1/theta**2)Z'W wv.
++        pointr = head;
++        for (jy = 0; jy < col; jy++)
++        {
++            js = col + jy;
++            for (i = 0; i < nsub; i++)
++            {
++                k = ind[i];
++                d[i] = d[i] + (wy[k + n*pointr] * wv[jy] / theta) +
++                              (ws[k + n*pointr] * wv[js]);
++            }
++            // 30
++            pointr = (pointr + 1) % m;
++        }
++        // 40
++
++        temp = 1.0 / theta;
++        // n, da, dx, incx
++        BLAS_FUNC(dscal)(&nsub, &temp, d, &one_int);
++    }
+ 
+     // -----------------------------------------------------
+     // Let us try the projection, d is the Newton direction.

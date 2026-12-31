@@ -1,0 +1,11 @@
+n,family,subsm_only_speedup,full_free_speedup,full_free_vs_subsm_only_speedup,unconstrained_speedup
+10000,zero_chain,1.24,1.71,1.50,2.04
+10000,diagonal,1.32,1.79,1.38,1.96
+10000,wide_bounds,1.09,1.35,1.11,
+10000,later_activation,1.14,1.20,1.01,
+10000,mixed_active,0.95,0.83,0.83,
+100000,zero_chain,1.00,1.15,1.14,1.19
+100000,diagonal,0.94,1.08,1.12,1.26
+100000,wide_bounds,0.97,1.25,1.24,
+100000,later_activation,1.08,1.05,1.01,
+100000,mixed_active,0.95,0.92,0.94,
